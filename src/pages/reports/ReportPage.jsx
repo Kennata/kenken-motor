@@ -135,12 +135,75 @@ function TrendChart({ title, rows, range, previousRows, priorRange, stockMode = 
   </Card>
 }
 
-function exportCsv(filename, columns, rows) {
-  const quote = (value) => `"${String(value ?? '').replaceAll('"', '""')}"`
-  const content = `\uFEFF${[columns.map((column) => quote(column.label)).join(','), ...rows.map((row) => columns.map((column) => quote(column.exportValue ? column.exportValue(row) : column.value(row))).join(','))].join('\r\n')}`
-  const url = URL.createObjectURL(new Blob([content], { type: 'text/csv;charset=utf-8' }))
+function exportExcel(filename, title, period, columns, rows) {
+  const xml = (value) => String(value ?? '').replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;')
+  const widths = columns.map((column) => {
+    if (column.label === 'Tanggal') return 14
+    if (column.label === 'Spare Part' || column.label === 'Supplier') return 34
+    if (column.label === 'Referensi') return 28
+    if (column.label === 'Petugas' || column.label === 'Kontak') return 24
+    return 18
+  })
+  const columnName = (index) => {
+    let name = ''
+    for (let value = index + 1; value > 0; value = Math.floor((value - 1) / 26)) name = String.fromCharCode(65 + ((value - 1) % 26)) + name
+    return name
+  }
+  const inlineCell = (reference, value, style = 0) => `<c r="${reference}" s="${style}" t="inlineStr"><is><t xml:space="preserve">${xml(value)}</t></is></c>`
+  const worksheetRows = [
+    `<row r="1" ht="30" customHeight="1">${inlineCell('A1', title, 1)}</row>`,
+    `<row r="2" ht="22" customHeight="1">${inlineCell('A2', 'Periode', 2)}${inlineCell('B2', period, 3)}</row>`,
+    '<row r="3" ht="10" customHeight="1"/>',
+    `<row r="4" ht="24" customHeight="1">${columns.map((column, index) => inlineCell(`${columnName(index)}4`, column.label, 4)).join('')}</row>`,
+    ...rows.map((row, rowIndex) => `<row r="${rowIndex + 5}" ht="21" customHeight="1">${columns.map((column, columnIndex) => {
+      const value = column.exportValue ? column.exportValue(row) : column.value(row)
+      return inlineCell(`${columnName(columnIndex)}${rowIndex + 5}`, value, rowIndex % 2 ? 6 : 5)
+    }).join('')}</row>`),
+  ].join('')
+  const lastColumn = columnName(columns.length - 1)
+  const lastRow = rows.length + 4
+  const files = [
+    { name: '[Content_Types].xml', content: '<?xml version="1.0" encoding="UTF-8"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/></Types>' },
+    { name: '_rels/.rels', content: '<?xml version="1.0" encoding="UTF-8"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>' },
+    { name: 'xl/workbook.xml', content: '<?xml version="1.0" encoding="UTF-8"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="Laporan" sheetId="1" r:id="rId1"/></sheets></workbook>' },
+    { name: 'xl/_rels/workbook.xml.rels', content: '<?xml version="1.0" encoding="UTF-8"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>' },
+    { name: 'xl/styles.xml', content: '<?xml version="1.0" encoding="UTF-8"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><fonts count="3"><font><sz val="10"/><name val="Arial"/><color rgb="FF25252A"/></font><font><b/><sz val="16"/><name val="Arial"/><color rgb="FF18181A"/></font><font><b/><sz val="10"/><name val="Arial"/><color rgb="FF18181A"/></font></fonts><fills count="4"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FFDFFF00"/><bgColor indexed="64"/></patternFill></fill><fill><patternFill patternType="solid"><fgColor rgb="FFF7F7F8"/><bgColor indexed="64"/></patternFill></fill></fills><borders count="2"><border/><border><bottom style="thin"><color rgb="FFE5E5E8"/></bottom></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="7"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0"/><xf numFmtId="0" fontId="2" fillId="0" borderId="0" xfId="0"/><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="0" fontId="2" fillId="2" borderId="1" xfId="0" applyFill="1" applyBorder="1"/><xf numFmtId="0" fontId="0" fillId="0" borderId="1" xfId="0" applyBorder="1"/><xf numFmtId="0" fontId="0" fillId="3" borderId="1" xfId="0" applyFill="1" applyBorder="1"/></cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>' },
+    { name: 'xl/worksheets/sheet1.xml', content: `<?xml version="1.0" encoding="UTF-8"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><dimension ref="A1:${lastColumn}${Math.max(4, lastRow)}"/><sheetViews><sheetView workbookViewId="0" showGridLines="0"/></sheetViews><cols>${widths.map((width, index) => `<col min="${index + 1}" max="${index + 1}" width="${width}" customWidth="1"/>`).join('')}</cols><sheetData>${worksheetRows}</sheetData><autoFilter ref="A4:${lastColumn}${Math.max(4, lastRow)}"/><mergeCells count="1"><mergeCell ref="A1:${lastColumn}1"/></mergeCells><pageMargins left="0.3" right="0.3" top="0.5" bottom="0.5" header="0.2" footer="0.2"/></worksheet>` },
+  ]
+  const encoder = new TextEncoder()
+  const crcTable = Array.from({ length: 256 }, (_, index) => {
+    let value = index
+    for (let bit = 0; bit < 8; bit += 1) value = value & 1 ? 0xEDB88320 ^ (value >>> 1) : value >>> 1
+    return value >>> 0
+  })
+  const crc32 = (bytes) => bytes.reduce((crc, byte) => crcTable[(crc ^ byte) & 0xFF] ^ (crc >>> 8), 0xFFFFFFFF) ^ 0xFFFFFFFF
+  const localParts = []
+  const centralParts = []
+  let offset = 0
+  for (const file of files) {
+    const name = encoder.encode(file.name)
+    const data = encoder.encode(file.content)
+    const checksum = crc32(data)
+    const local = new Uint8Array(30 + name.length + data.length)
+    const localView = new DataView(local.buffer)
+    localView.setUint32(0, 0x04034B50, true); localView.setUint16(4, 20, true); localView.setUint16(6, 0x0800, true)
+    localView.setUint32(14, checksum, true); localView.setUint32(18, data.length, true); localView.setUint32(22, data.length, true); localView.setUint16(26, name.length, true)
+    local.set(name, 30); local.set(data, 30 + name.length)
+    localParts.push(local)
+    const central = new Uint8Array(46 + name.length)
+    const centralView = new DataView(central.buffer)
+    centralView.setUint32(0, 0x02014B50, true); centralView.setUint16(4, 20, true); centralView.setUint16(6, 20, true); centralView.setUint16(8, 0x0800, true)
+    centralView.setUint32(16, checksum, true); centralView.setUint32(20, data.length, true); centralView.setUint32(24, data.length, true); centralView.setUint16(28, name.length, true); centralView.setUint32(42, offset, true)
+    central.set(name, 46); centralParts.push(central)
+    offset += local.length
+  }
+  const centralSize = centralParts.reduce((size, part) => size + part.length, 0)
+  const end = new Uint8Array(22)
+  const endView = new DataView(end.buffer)
+  endView.setUint32(0, 0x06054B50, true); endView.setUint16(8, files.length, true); endView.setUint16(10, files.length, true); endView.setUint32(12, centralSize, true); endView.setUint32(16, offset, true)
+  const url = URL.createObjectURL(new Blob([...localParts, ...centralParts, end], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }))
   const link = document.createElement('a')
-  link.href = url; link.download = filename; link.click(); URL.revokeObjectURL(url)
+  link.href = url; link.download = filename; link.click(); window.setTimeout(() => URL.revokeObjectURL(url), 1000)
 }
 
 function ReportPage({ type }) {
@@ -240,10 +303,10 @@ function ReportPage({ type }) {
     <div className="report-content -mx-2">
       <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
         <div className="relative flex h-10 items-center gap-2 rounded-full border border-[#e2e2e5] bg-white px-3 text-[10px] text-[#55555c]"><Icon name="calendar" className="h-4 w-4"/><span className="hidden sm:inline">{dayLabel}</span><input aria-label="Tanggal mulai laporan" type="date" value={range.from} max={range.to || undefined} onChange={(event) => { setRange((value) => ({ ...value, from: event.target.value })); setPage(1) }} className="absolute inset-0 cursor-pointer opacity-0"/><input aria-label="Tanggal akhir laporan" type="date" value={range.to} min={range.from || undefined} onChange={(event) => { setRange((value) => ({ ...value, to: event.target.value })); setPage(1) }} className="absolute right-0 top-0 h-full w-8 cursor-pointer opacity-0"/></div>
-        <div className="no-print flex gap-2"><button type="button" onClick={() => window.print()} className="inline-flex h-10 items-center gap-2 rounded-full border border-[#e2e2e5] bg-white px-4 text-[10px] font-semibold hover:bg-[#f7f7f8]"><span className="grid h-6 w-6 place-items-center rounded-full bg-[#f4f4f5]"><Icon name="download" className="h-3.5 w-3.5"/></span>Ekspor PDF</button><button type="button" onClick={() => exportCsv(`laporan-${type}-${toInputDate()}.csv`, columns, filteredRows)} className="inline-flex h-10 items-center gap-2 rounded-full border border-[#e2e2e5] bg-white px-4 text-[10px] font-semibold hover:bg-[#f7f7f8]"><span className="grid h-6 w-6 place-items-center rounded-full bg-[#f4f4f5]"><Icon name="download" className="h-3.5 w-3.5"/></span>Ekspor Excel</button></div>
+        <div className="no-print flex gap-2"><button type="button" onClick={() => window.print()} className="inline-flex h-10 items-center gap-2 rounded-full border border-[#e2e2e5] bg-white px-4 text-[10px] font-semibold hover:bg-[#f7f7f8]"><span className="grid h-6 w-6 place-items-center rounded-full bg-[#f4f4f5]"><Icon name="download" className="h-3.5 w-3.5"/></span>Ekspor PDF</button><button type="button" onClick={() => exportExcel(`laporan-${type}-${toInputDate()}.xlsx`, config.title, dayLabel, columns, filteredRows)} className="inline-flex h-10 items-center gap-2 rounded-full border border-[#e2e2e5] bg-white px-4 text-[10px] font-semibold hover:bg-[#f7f7f8]"><span className="grid h-6 w-6 place-items-center rounded-full bg-[#f4f4f5]"><Icon name="download" className="h-3.5 w-3.5"/></span>Ekspor Excel</button></div>
       </div>
       <div className="grid gap-3 sm:grid-cols-3">
-        {[{ label: config.primary, value: primaryValue, icon: 'chart', dark: true }, { label: config.secondary, value: secondaryValue, icon: 'box' }, { label: config.third, value: thirdValue, icon: 'cart' }].map((item, index) => <Card key={item.label} className={`min-h-[148px] p-4 sm:p-5 ${item.dark ? 'border-[#252527] bg-[#252527] text-white' : ''}`}><div className="flex items-center justify-between"><span className={`grid h-9 w-9 place-items-center rounded-full ${item.dark ? 'bg-[#dfff00]/30 text-[#dfff00]' : 'bg-[#dfff00]/35 text-[#18181a]'}`}><Icon name={item.icon} className="h-4 w-4"/></span><span className={`grid h-8 w-8 place-items-center rounded-full border ${item.dark ? 'border-white/20 text-white' : 'border-[#e5e5e8] text-[#77767e]'}`}><Icon name="arrow" className="h-4 w-4 -rotate-45"/></span></div><p className={`mt-4 text-[10px] ${item.dark ? 'text-white/65' : 'text-[#77767e]'}`}>{item.label}</p><p className="mt-2 truncate text-[22px] font-semibold tracking-[-.04em]">{loading ? '—' : item.value}</p><div className="mt-2 flex items-center gap-2"><Badge tone="green">{badgeFor(index)}</Badge>{index > 0 && <span className={`text-[9px] ${item.dark ? 'text-white/50' : 'text-[#9999a1]'}`}>Sesuai periode</span>}</div></Card>)}
+        {[{ label: config.primary, value: primaryValue, icon: 'chart' }, { label: config.secondary, value: secondaryValue, icon: 'box' }, { label: config.third, value: thirdValue, icon: 'cart' }].map((item, index) => <Card key={item.label} className={`min-h-[148px] p-4 sm:p-5 ${item.dark ? 'border-[#252527] bg-white text-[#222226]' : ''}`}><div className="flex items-center justify-between"><span className={`grid h-9 w-9 place-items-center rounded-full ${item.dark ? 'bg-[#dfff00]/30 text-[#dfff00]' : 'bg-[#dfff00]/35 text-[#18181a]'}`}><Icon name={item.icon} className="h-4 w-4"/></span><span className={`grid h-8 w-8 place-items-center rounded-full border ${item.dark ? 'border-white/20 text-white' : 'border-[#e5e5e8] text-[#77767e]'}`}><Icon name="arrow" className="h-4 w-4 -rotate-45"/></span></div><p className={`mt-4 text-[10px] ${item.dark ? 'text-white/65' : 'text-[#77767e]'}`}>{item.label}</p><p className="mt-2 truncate text-[22px] font-semibold tracking-[-.04em]">{loading ? '—' : item.value}</p><div className="mt-2 flex items-center gap-2"><Badge tone="green">{badgeFor(index)}</Badge>{index > 0 && <span className={`text-[9px] ${item.dark ? 'text-white/50' : 'text-[#9999a1]'}`}>Sesuai periode</span>}</div></Card>)}
       </div>
       <TrendChart title={config.trend} rows={chartRows} range={range} previousRows={previousRows} priorRange={getPreviousRange(range)} stockMode={type === 'stock'} metric={type === 'purchases' || type === 'suppliers' ? 'money' : 'quantity'} />
       <Card className="mt-5 p-5 sm:p-6">

@@ -5,7 +5,7 @@ import { Alert, Badge, Card, Modal, Pagination, SearchInput, SelectFilter } from
 import { handleUnauthorized } from '../../hooks/useResourceList'
 import api from '../../lib/api'
 import { errorMessage, fetchAll, objectFrom } from '../../lib/apiHelpers'
-import { formatDateTime, toInputDate } from '../../lib/format'
+import { formatDateTime, formatRupiah, toInputDate } from '../../lib/format'
 
 const PAGE_SIZE = 8
 const MODULES = ['Inventory', 'Procurement', 'Bengkel', 'Pengiriman', 'Pengaturan']
@@ -34,6 +34,57 @@ function auditAction(log) {
 
 function initials(name = '') { return name.split(' ').filter(Boolean).slice(0, 2).map((part) => part[0]).join('').toUpperCase() || 'U' }
 
+const AUDIT_FIELD_LABELS = {
+  name: 'Nama', email: 'Email', role: 'Peran', code: 'Kode / SKU', category_id: 'Kategori', supplier_id: 'Supplier',
+  unit: 'Satuan', purchase_price: 'Harga beli', selling_price: 'Harga jual', stock: 'Stok', min_stock: 'Minimum stok',
+  quantity: 'Jumlah', received_quantity: 'Jumlah diterima', status: 'Status', notes: 'Catatan', phone: 'Telepon',
+  address: 'Alamat', contact_name: 'Nama kontak', owner_name: 'Nama pemilik', plate_number: 'Nomor polisi',
+  vehicle_id: 'Kendaraan', mechanic_id: 'Mekanik', spare_part_id: 'Spare part', work_order_id: 'Work order',
+  purchase_order_id: 'Purchase order', service_fee: 'Biaya jasa', order_date: 'Tanggal pesanan',
+  received_date: 'Tanggal penerimaan', opname_date: 'Tanggal stock opname', tracking_number: 'Nomor resi',
+  recipient_name: 'Nama penerima', courier: 'Kurir',
+}
+
+const HIDDEN_AUDIT_FIELDS = new Set(['id', 'created_at', 'updated_at', 'deleted_at', 'email_verified_at', 'remember_token'])
+
+function auditEntity(tableName) {
+  const labels = {
+    spare_parts: 'spare part', categories: 'kategori spare part', stock_movements: 'mutasi stok',
+    stock_opnames: 'stock opname', stock_opname_items: 'detail stock opname', suppliers: 'supplier',
+    purchase_orders: 'purchase order', purchase_order_items: 'item purchase order', goods_receipts: 'penerimaan barang',
+    goods_receipt_items: 'detail penerimaan barang', vehicles: 'kendaraan', work_orders: 'work order',
+    work_order_items: 'penggunaan spare part', shipments: 'pesanan kirim', shipment_status_logs: 'status pengiriman',
+    users: 'pengguna',
+  }
+  return labels[tableName] || String(tableName || '').replaceAll('_', ' ')
+}
+
+function auditFieldLabel(key) {
+  return AUDIT_FIELD_LABELS[key] || key.replaceAll('_', ' ').replace(/\b\w/g, (character) => character.toUpperCase())
+}
+
+function auditValue(key, value) {
+  if (value === null || value === undefined || value === '') return 'Tidak diisi'
+  if (typeof value === 'boolean') return value ? 'Ya' : 'Tidak'
+  if (/(?:^|_)(?:price|fee|amount|value)$/.test(key) && Number.isFinite(Number(value))) return formatRupiah(value)
+  if (/(?:_at|_date)$/.test(key)) return formatDateTime(value)
+  if (Array.isArray(value)) return value.map((item) => typeof item === 'object' && item !== null ? Object.entries(item).map(([nestedKey, nestedValue]) => auditFieldLabel(nestedKey) + ': ' + String(nestedValue ?? 'Tidak diisi')).join(', ') : String(item)).join(', ')
+  if (typeof value === 'object') return Object.entries(value).map(([nestedKey, nestedValue]) => auditFieldLabel(nestedKey) + ': ' + String(nestedValue ?? 'Tidak diisi')).join(', ')
+  if (key === 'role') return ({ owner: 'Owner', mekanik: 'Mekanik' })[value] || String(value)
+  return String(value)
+}
+
+function AuditValueList({ value, emptyMessage }) {
+  const entries = Object.entries(value || {}).filter(([key]) => !HIDDEN_AUDIT_FIELDS.has(key) && !/(password|token|secret)/i.test(key))
+  if (entries.length === 0) return <p className="mt-3 rounded-xl bg-[#f7f7f8] px-3 py-4 text-[10px] text-[#77767e]">{emptyMessage}</p>
+
+  return <dl className="mt-3 divide-y divide-[#eeeeef]">
+    {entries.map(([key, entryValue]) => <div key={key} className="grid gap-1 py-2 sm:grid-cols-[minmax(110px,.75fr)_minmax(0,1.25fr)] sm:gap-3">
+      <dt className="text-[10px] text-[#77767e]">{auditFieldLabel(key)}</dt>
+      <dd className="break-words text-[11px] font-medium text-[#33333a]">{auditValue(key, entryValue)}</dd>
+    </div>)}
+  </dl>
+}
 function AuditDetail({ log, onClose }) {
   const [detail, setDetail] = useState(log)
   const [loading, setLoading] = useState(true)
@@ -47,11 +98,13 @@ function AuditDetail({ log, onClose }) {
     return () => { active = false }
   }, [log])
 
-  return <Modal title="Detail Audit Log" description={`${auditModule(detail)} · ${formatDateTime(detail.created_at)}`} onClose={onClose} size="max-w-[760px]">
+  return <Modal title="Detail Audit Log" description={`${auditModule(detail)} Â· ${formatDateTime(detail.created_at)}`} onClose={onClose} size="max-w-[760px]">
     {error && <Alert tone="error" className="mt-4">{error}</Alert>}
-    <div className="mt-5 rounded-2xl bg-[#f7f7f8] p-4"><p className="text-[12px] font-semibold">{detail.user?.name || 'Sistem'}</p><p className="mt-1 text-[11px] text-[#55555c]">{auditAction(detail)}</p><p className="mt-2 text-[10px] text-[#77767e]">Tabel: {detail.table_name} · ID data: {detail.record_id ?? '-'}</p>{detail.ip_address && <p className="mt-1 text-[10px] text-[#77767e]">IP: {detail.ip_address}</p>}</div>
+    <div className="mt-5 rounded-2xl bg-[#f7f7f8] p-4"><p className="text-[12px] font-semibold">{detail.user?.name || 'Sistem'}</p><p className="mt-1 text-[11px] text-[#55555c]">{auditAction(detail)}</p><p className="mt-2 text-[10px] text-[#77767e]">Jenis data: {auditEntity(detail.table_name)}{detail.record_id ? ' · ID ' + detail.record_id : ''}</p>{detail.ip_address && <p className="mt-1 text-[10px] text-[#77767e]">IP: {detail.ip_address}</p>}</div>
     {loading && <p className="mt-4 text-[11px] text-[#77767e]">Memuat detail...</p>}
-    {!loading && <div className="mt-4 grid gap-3 sm:grid-cols-2">{[['Data Sebelum', detail.old_values], ['Data Sesudah', detail.new_values]].map(([label, value]) => <section key={label} className="min-w-0 rounded-2xl border border-[#e8e8eb] p-4"><h3 className="text-[11px] font-semibold">{label}</h3><pre className="mt-3 max-h-64 overflow-auto whitespace-pre-wrap break-words text-[9px] leading-relaxed text-[#55555c]">{value ? JSON.stringify(value, null, 2) : '—'}</pre></section>)}</div>}
+    {!loading && <div className="mt-4 grid gap-3 sm:grid-cols-2">
+      {[['Data Sebelum', detail.old_values, 'Tidak ada data sebelum aktivitas ini.'], ['Data Sesudah', detail.new_values, detail.action === 'deleted' ? 'Data telah dihapus.' : 'Tidak ada data sesudah aktivitas ini.']].map(([label, value, emptyMessage]) => <section key={label} className="min-w-0 rounded-2xl border border-[#e8e8eb] p-4"><h3 className="text-[11px] font-semibold">{label}</h3><AuditValueList value={value} emptyMessage={emptyMessage} /></section>)}
+    </div>}
   </Modal>
 }
 
@@ -114,7 +167,7 @@ function AuditLogsPage() {
       <div className="divide-y divide-[#ececef]">
         {loading && rows.length === 0 && Array.from({ length: 4 }, (_, index) => <div key={index} className="flex items-center gap-3 py-4"><span className="h-9 w-9 animate-pulse rounded-full bg-[#efeff1]"/><span className="h-4 w-2/3 animate-pulse rounded bg-[#efeff1]"/></div>)}
         {!loading && !error && rows.length === 0 && <p className="py-12 text-center text-[11px] text-[#77767e]">Belum ada aktivitas untuk filter ini.</p>}
-        {!error && rows.map((log) => <button type="button" key={log.id} onClick={() => setSelected(log)} className="flex w-full items-center gap-3 py-3.5 text-left hover:bg-[#fafafa] sm:px-1"><span className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-[#f1f1f2] text-[10px] font-semibold text-[#55555c]">{initials(log.user?.name)}</span><span className="min-w-0 flex-1"><span className="block truncate text-[10px] text-[#66666e]"><strong className="font-semibold text-[#222226]">{log.user?.name || 'Sistem'}</strong> {auditAction(log)}</span><span className="mt-1 block truncate text-[9px] text-[#9999a1]">{auditModule(log)} · {formatDateTime(log.created_at)}</span></span><Badge tone="gray" className="hidden sm:inline-flex">{log.action}</Badge><Icon name="chevronRight" className="h-4 w-4 shrink-0 text-[#9999a1]"/></button>)}
+        {!error && rows.map((log) => <button type="button" key={log.id} onClick={() => setSelected(log)} className="flex w-full items-center gap-3 py-3.5 text-left hover:bg-[#fafafa] sm:px-1"><span className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-[#f1f1f2] text-[10px] font-semibold text-[#55555c]">{initials(log.user?.name)}</span><span className="min-w-0 flex-1"><span className="block truncate text-[10px] text-[#66666e]"><strong className="font-semibold text-[#222226]">{log.user?.name || 'Sistem'}</strong> {auditAction(log)}</span><span className="mt-1 block truncate text-[9px] text-[#9999a1]">{auditModule(log)} Â· {formatDateTime(log.created_at)}</span></span><Badge tone="gray" className="hidden sm:inline-flex">{log.action}</Badge><Icon name="chevronRight" className="h-4 w-4 shrink-0 text-[#9999a1]"/></button>)}
       </div>
       <Pagination meta={meta} onPageChange={setPage}/>
     </Card>

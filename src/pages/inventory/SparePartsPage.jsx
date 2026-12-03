@@ -50,6 +50,8 @@ function SparePartsContent({ editing, setEditing }) {
 
   async function afterSave() {
     invalidateCache('/spare-parts')
+    const supplierRows = await cachedFetchAll(api, '/suppliers').catch(() => null)
+    if (supplierRows) setSuppliers(Object.fromEntries(supplierRows.map((supplier) => [supplier.id, supplier.name])))
     await reload()
     notifyStockChanged()
   }

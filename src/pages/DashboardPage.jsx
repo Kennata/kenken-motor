@@ -76,6 +76,7 @@ function DashboardPage() {
   const [error, setError] = useState('')
   const [search, setSearch] = useState('')
   const [isAddSparePartOpen, setIsAddSparePartOpen] = useState(false)
+  const [dismissedLowStockSignature, setDismissedLowStockSignature] = useState('')
   const [openMenus, setOpenMenus] = useState({ inventory: true, procurement: false, bengkel: true, shipping: false, reports: false, settings: false })
 
   function toggleMenu(menu) {
@@ -87,7 +88,9 @@ function DashboardPage() {
     setError('')
     try {
       const [dashboardResponse, userResponse] = await Promise.all([api.get('/dashboard'), api.get('/user')])
-      setDashboard(dashboardResponse.data?.data ?? dashboardResponse.data)
+      const dashboardData = dashboardResponse.data?.data ?? dashboardResponse.data
+      setDashboard(dashboardData)
+      if (Number(dashboardData?.low_stock_count || 0) === 0) setDismissedLowStockSignature('')
       setUser(userResponse.data?.data ?? userResponse.data)
     } catch (requestError) {
       if (requestError.response?.status === 401) {
@@ -124,6 +127,8 @@ function DashboardPage() {
 
   const lowStockCount = Number(dashboard?.low_stock_count || 0)
   const lowStock = resourceRows(dashboard?.low_stock_parts)
+  const lowStockSignature = lowStockCount + ':' + lowStock.map((part) => part.id).join(',')
+
   const movements = resourceRows(dashboard?.recent_movements)
   const receipts = resourceRows(dashboard?.recent_receipts)
   const health = dashboard?.stock_health || { safe: 0, near_minimum: 0, below_minimum: 0 }
@@ -165,7 +170,14 @@ function DashboardPage() {
         <div className="space-y-1 text-[13px] text-[#a4a3aa]">
           <SidebarAccordion id="settings" title="Pengaturan" icon="settings" items={['User & Role', 'Minimum Stock', 'Audit Log']} isOpen={openMenus.settings} onToggle={() => toggleMenu('settings')} />
           <div className="flex items-center gap-3 px-3 py-3"><span>ⓘ</span>Bantuan</div>
-        </div>        {lowStockCount > 0 && <div className="mt-auto rounded-2xl bg-white p-4 text-[#222226]"><div className="flex items-center gap-3"><span className="grid h-7 w-7 place-items-center rounded-full bg-red-50 text-red-500">!</span><strong className="text-[11px]">Stok Menipis</strong></div><p className="ml-10 mt-1 text-[9px] text-[#77767e]">{formatNumber(dashboard?.low_stock_count)} item perlu dipesan ulang</p><button className="mt-4 w-full rounded-lg bg-[#18181a] py-2.5 text-[10px] font-medium text-white" onClick={() => navigate('/inventory/spare-parts?low_stock=1')}>Lihat Detail</button></div>}
+        </div>        {lowStockCount > 0 && dismissedLowStockSignature !== lowStockSignature && (
+          <div className="relative mt-auto rounded-2xl bg-white p-4 pr-10 text-[#222226]">
+            <button type="button" onClick={() => setDismissedLowStockSignature(lowStockSignature)} aria-label="Tutup notifikasi stok menipis" title="Tutup notifikasi" className="absolute right-2 top-2 grid h-7 w-7 place-items-center rounded-full text-[#77767e] transition hover:bg-[#f4f4f5] hover:text-[#222226] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#dfff00]"><Icon name="close" className="h-4 w-4" /></button>
+            <div className="flex items-center gap-3"><span className="grid h-7 w-7 place-items-center rounded-full bg-red-50 text-red-500">!</span><strong className="text-[11px]">Stok Menipis</strong></div>
+            <p className="ml-10 mt-1 text-[9px] text-[#77767e]">{formatNumber(dashboard?.low_stock_count)} item perlu dipesan ulang</p>
+            <button className="mt-4 w-full rounded-lg bg-[#18181a] py-2.5 text-[10px] font-medium text-white" onClick={() => navigate('/inventory/spare-parts?low_stock=1')}>Lihat Detail</button>
+          </div>
+        )}
         <div className="mt-4 flex items-center gap-3 border-t border-[#45444b] px-1 pt-4"><span className="grid h-9 w-9 place-items-center rounded-full bg-[#36363b] text-[10px] font-semibold text-[#dfff00]">{(user?.name || 'Owner').split(' ').map((word) => word[0]).slice(0, 2).join('').toUpperCase()}</span><div className="min-w-0 flex-1"><p className="truncate text-[11px] font-semibold">{user?.name || 'Owner KEN KEN Motor'}</p><p className="mt-1 text-[9px] text-[#77767e]">{user?.role || 'owner'}</p></div><button aria-label="Keluar" onClick={handleLogout} className="px-2 text-[#a4a3aa]">⇥</button></div>
       </aside>
 
