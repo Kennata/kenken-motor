@@ -5,6 +5,7 @@ import api from '../lib/api'
 function LoginPage() {
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
+  const [showPassword, setShowPassword] = useState(false)
   const [remember, setRemember] = useState(true)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
@@ -75,7 +76,7 @@ function LoginPage() {
             <input className="mt-2 h-11 w-full rounded-xl border border-[#dedee2] bg-white px-4 text-[12px] outline-none transition placeholder:text-[#aaa9b0] focus:border-[#a7bd00] focus:ring-2 focus:ring-[#dfff00]/30" id="email" name="email" type="email" autoComplete="username" placeholder="andi@kenkenmotor.id" value={email} onChange={(event) => setEmail(event.target.value)} required />
 
             <label className="mt-4 block text-[10px] font-medium" htmlFor="password">Kata Sandi</label>
-            <input className="mt-2 h-11 w-full rounded-xl border border-[#dedee2] bg-white px-4 text-[12px] outline-none transition focus:border-[#a7bd00] focus:ring-2 focus:ring-[#dfff00]/30" id="password" name="password" type="password" autoComplete="current-password" value={password} onChange={(event) => setPassword(event.target.value)} required />
+            <div className="relative mt-2"><input className="h-11 w-full rounded-xl border border-[#dedee2] bg-white px-4 pr-11 text-[12px] outline-none transition focus:border-[#a7bd00] focus:ring-2 focus:ring-[#dfff00]/30" id="password" name="password" type={showPassword ? 'text' : 'password'} autoComplete="current-password" value={password} onChange={(event) => setPassword(event.target.value)} required /><button className="absolute right-2 top-1/2 grid h-8 w-8 -translate-y-1/2 place-items-center rounded-lg text-[#77767e] transition hover:bg-[#f4f4f5] hover:text-[#18181a] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#dfff00]" type="button" onClick={() => setShowPassword((visible) => !visible)} aria-label={showPassword ? 'Sembunyikan kata sandi' : 'Tampilkan kata sandi'} aria-pressed={showPassword}><Icon name={showPassword ? 'eyeOff' : 'eye'} className="h-4 w-4" /></button></div>
 
             <div className="mt-3 flex items-center justify-between text-[10px]">
               <label className="flex cursor-pointer items-center gap-2"><input className="h-[13px] w-[13px] accent-[#18181a]" type="checkbox" checked={remember} onChange={(event) => setRemember(event.target.checked)} />Ingat saya</label>

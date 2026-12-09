@@ -54,7 +54,7 @@ function SidebarGroup({ entry, pathname, onNavigate }) {
   )
 }
 
-function Sidebar({ user, pathname, lowStockCount, onNavigate, onLogout }) {
+function Sidebar({ user, pathname, lowStockCount, isLowStockDismissed, onDismissLowStock, onNavigate, onLogout }) {
   const role = user?.role || 'mekanik'
   return (
     <div className="flex h-full flex-col px-[18px] py-7 text-white">
@@ -68,8 +68,9 @@ function Sidebar({ user, pathname, lowStockCount, onNavigate, onLogout }) {
         <p className="mb-2 mt-5 px-3 text-[9px] font-semibold tracking-[.18em] text-[#77767e]">UMUM</p>
         {filterNavigation(generalNavigation, role).map((entry) => <SidebarGroup key={entry.id} entry={entry} pathname={pathname} onNavigate={onNavigate} />)}
       </nav>
-      {lowStockCount > 0 && (
-        <div className="mt-4 rounded-2xl bg-white p-4 text-[#222226]">
+      {lowStockCount > 0 && !isLowStockDismissed && (
+        <div className="relative mt-4 rounded-2xl bg-white p-4 pr-10 text-[#222226]">
+          <button type="button" onClick={onDismissLowStock} aria-label="Tutup notifikasi stok menipis" title="Tutup notifikasi" className="absolute right-2 top-2 grid h-7 w-7 place-items-center rounded-full text-[#77767e] transition hover:bg-[#f4f4f5] hover:text-[#222226] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#dfff00]"><Icon name="close" className="h-4 w-4" /></button>
           <div className="flex items-center gap-3">
             <span className="grid h-7 w-7 place-items-center rounded-full bg-red-50 text-red-500"><Icon name="alert" className="h-4 w-4" /></span>
             <div><p className="text-[12px] font-semibold">Stok Menipis</p><p className="text-[10px] text-[#77767e]">{lowStockCount} item perlu dipesan ulang</p></div>
@@ -128,6 +129,7 @@ function AppLayout({ title, subtitle = 'Berikut ringkasan bengkel hari ini.', ac
   const [user, setUser] = useState(getStoredUser)
   const [drawerOpen, setDrawerOpen] = useState(false)
   const [lowStock, setLowStock] = useState({ items: [], count: 0 })
+  const [dismissedLowStockSignature, setDismissedLowStockSignature] = useState('')
   const role = user?.role
 
   useEffect(() => {
@@ -142,7 +144,10 @@ function AppLayout({ title, subtitle = 'Berikut ringkasan bengkel hari ini.', ac
     if (!role) return
     try {
       const response = await cachedGet(api, role === 'owner' ? '/minimum-stock?per_page=5' : '/spare-parts?low_stock=1&per_page=5')
-      setLowStock({ items: rowsFrom(response), count: metaFrom(response)?.total ?? rowsFrom(response).length })
+      const items = rowsFrom(response)
+      const count = metaFrom(response)?.total ?? items.length
+      setLowStock({ items, count })
+      if (count === 0) setDismissedLowStockSignature('')
     } catch (error) { handleUnauthorized(error) }
   }, [role])
 
@@ -165,7 +170,15 @@ function AppLayout({ title, subtitle = 'Berikut ringkasan bengkel hari ini.', ac
   }
 
   const allowed = !role || roles.includes(role)
-  const sidebarProps = { user, pathname, lowStockCount: lowStock.count, onLogout: handleLogout }
+  const lowStockSignature = String(lowStock.count) + ':' + lowStock.items.map((item) => item.id).join(',')
+  const sidebarProps = {
+    user,
+    pathname,
+    lowStockCount: lowStock.count,
+    isLowStockDismissed: dismissedLowStockSignature === lowStockSignature,
+    onDismissLowStock: () => setDismissedLowStockSignature(lowStockSignature),
+    onLogout: handleLogout,
+  }
 
   return (
     <UserContext.Provider value={user}>

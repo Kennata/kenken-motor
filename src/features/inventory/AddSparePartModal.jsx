@@ -1,16 +1,17 @@
 import { useEffect, useState } from 'react'
 import api from '../../lib/api'
-import { cachedFetchAll, errorMessage, fieldErrorsFrom } from '../../lib/apiHelpers'
+import { cachedFetchAll, errorMessage, fieldErrorsFrom, invalidateCache } from '../../lib/apiHelpers'
 import { Alert, Button, Field, Modal, inputClass } from '../../components/ui'
 
 const UNITS = ['pcs', 'set', 'buah', 'botol', 'liter', 'tube', 'roll', 'pasang', 'unit']
 
 function formFromPart(part) {
-  if (!part) return { code: '', name: '', category_id: '', unit: '', purchase_price: '', selling_price: '', opening_stock: '0', min_stock: '0' }
+  if (!part) return { code: '', name: '', category_id: '', supplier_name: '', unit: '', purchase_price: '', selling_price: '', opening_stock: '0', min_stock: '0' }
   return {
     code: part.code || '',
     name: part.name || '',
     category_id: String(part.category_id ?? part.category?.id ?? ''),
+    supplier_name: part.supplier?.name || part.supplier_name || '',
     unit: part.unit || '',
     purchase_price: String(Number(part.purchase_price || 0)),
     selling_price: String(Number(part.selling_price || 0)),
@@ -24,6 +25,7 @@ function AddSparePartModal({ sparePart = null, onClose, onSaved }) {
   const isEdit = Boolean(sparePart)
   const [form, setForm] = useState(() => formFromPart(sparePart))
   const [categories, setCategories] = useState([])
+  const [suppliers, setSuppliers] = useState([])
   const [loadingOptions, setLoadingOptions] = useState(true)
   const [saving, setSaving] = useState(false)
   const [optionsError, setOptionsError] = useState('')
@@ -32,12 +34,19 @@ function AddSparePartModal({ sparePart = null, onClose, onSaved }) {
 
   useEffect(() => {
     let active = true
-    cachedFetchAll(api, '/categories')
-      .then((rows) => { if (active) setCategories(rows) })
-      .catch((error) => { if (active) setOptionsError(errorMessage(error, 'Kategori gagal dimuat dari server.')) })
+    Promise.all([cachedFetchAll(api, '/categories'), cachedFetchAll(api, '/suppliers')])
+      .then(([categoryRows, supplierRows]) => {
+        if (active) {
+          setCategories(categoryRows)
+          setSuppliers(supplierRows)
+          const currentSupplier = supplierRows.find((supplier) => String(supplier.id) === String(sparePart?.supplier_id))
+          setForm((current) => current.supplier_name ? current : { ...current, supplier_name: currentSupplier?.name || '' })
+        }
+      })
+      .catch((error) => { if (active) setOptionsError(errorMessage(error, 'Kategori atau supplier gagal dimuat dari server.')) })
       .finally(() => { if (active) setLoadingOptions(false) })
     return () => { active = false }
-  }, [])
+  }, [sparePart])
 
   function updateField(event) {
     const { name, value } = event.target
@@ -55,6 +64,7 @@ function AddSparePartModal({ sparePart = null, onClose, onSaved }) {
       code: form.code.trim(),
       name: form.name.trim(),
       category_id: Number(form.category_id),
+      supplier_name: form.supplier_name.trim() || null,
       unit: form.unit,
       purchase_price: Number(form.purchase_price),
       selling_price: Number(form.selling_price),
@@ -63,6 +73,7 @@ function AddSparePartModal({ sparePart = null, onClose, onSaved }) {
     try {
       if (isEdit) await api.patch(`/spare-parts/${sparePart.id}`, body)
       else await api.post('/spare-parts', { ...body, opening_stock: Number(form.opening_stock) })
+      invalidateCache('/suppliers')
       await onSaved?.()
       onClose()
     } catch (error) {
@@ -92,6 +103,11 @@ function AddSparePartModal({ sparePart = null, onClose, onSaved }) {
               <option value="">{loadingOptions ? 'Memuat kategori...' : 'Pilih kategori'}</option>
               {categories.map((category) => <option key={category.id} value={category.id}>{category.name}</option>)}
             </select>
+          </Field>
+          <Field label="Supplier" error={fieldErrors.supplier_name}>
+            <input className={inputClass} name="supplier_name" list="supplier-options" value={form.supplier_name} onChange={updateField} placeholder="Ketik atau cari nama supplier" maxLength={255} disabled={loadingOptions} />
+            <datalist id="supplier-options">{suppliers.map((supplier) => <option key={supplier.id} value={supplier.name} />)}</datalist>
+            <span className="mt-1 block text-[10px] text-[#77767e]">Supplier baru akan ditambahkan otomatis.</span>
           </Field>
           <Field label="Satuan" error={fieldErrors.unit}>
             <select className={inputClass} aria-invalid={invalid('unit')} name="unit" value={form.unit} onChange={updateField} required>
