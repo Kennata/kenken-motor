@@ -149,7 +149,7 @@ function DashboardPage() {
   return (
     <main className="min-h-screen bg-[#18181a] text-[#222226]">
       <aside className="fixed inset-y-0 left-0 z-20 hidden w-[288px] flex-col bg-[#18181a] px-[18px] py-7 text-white lg:flex">
-        <a href="/" className="flex items-center gap-3 px-2 text-[18px] font-semibold tracking-[-.04em]"><span className="grid h-9 w-9 place-items-center rounded-[11px] bg-[#dfff00] text-black"><Icon name="wrench" className="h-[18px] w-[18px]" /></span>KEN-KEN Motor</a>
+        <a href="/dashboard" className="flex items-center gap-3 px-2 text-[18px] font-semibold tracking-[-.04em]"><span className="grid h-9 w-9 place-items-center rounded-[11px] bg-[#dfff00] text-black"><Icon name="wrench" className="h-[18px] w-[18px]" /></span>KEN-KEN Motor</a>
         <p className="mb-3 mt-10 px-3 text-[9px] font-semibold tracking-[.18em] text-[#77767e]">MENU</p>
         <nav className="min-h-0 flex-1 space-y-1 overflow-y-auto text-[13px] text-[#a4a3aa]">
           <a href="/dashboard" className="flex items-center gap-3 rounded-xl bg-[#dfff00]/10 px-3 py-3 font-medium text-[#dfff00]"><span className="text-lg">▦</span>Dashboard</a>
