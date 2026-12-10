@@ -24,7 +24,9 @@ const STATUS_INFO = {
 
 function statusInfo(status) { return STATUS_INFO[status] || { label: status || '-', tone: 'gray' } }
 
-function WorkOrderFormModal({ user, onClose, onSaved }) {
+function WorkOrderFormModal({ onClose, onSaved }) {
+  // Dibaca di sini (bukan di WorkOrdersPage) karena UserContext.Provider dipasang oleh AppLayout.
+  const user = useCurrentUser()
   const [vehicles, setVehicles] = useState([])
   const [mechanics, setMechanics] = useState([])
   const [form, setForm] = useState({ vehicle_id: '', mechanic_id: user?.role === 'mekanik' ? String(user.id) : '', complaint: '', notes: '' })
@@ -151,7 +153,6 @@ function WorkOrderDetailModal({ order, onClose, onUpdated }) {
 }
 
 function WorkOrdersPage() {
-  const user = useCurrentUser()
   const [workOrders, setWorkOrders] = useState([])
   const [search, setSearch] = useState('')
   const [activeTab, setActiveTab] = useState('')
@@ -241,7 +242,7 @@ function WorkOrdersPage() {
         </div>
         {!loading && !error && <Pagination meta={meta} onPageChange={setPage} />}
       </Card>
-      {showCreate && <WorkOrderFormModal user={user} onClose={() => setShowCreate(false)} onSaved={async (saved) => { await loadWorkOrders(); if (saved) setSelectedOrder(saved); setPage(1) }} />}
+      {showCreate && <WorkOrderFormModal onClose={() => setShowCreate(false)} onSaved={async (saved) => { await loadWorkOrders(); if (saved) setSelectedOrder(saved); setPage(1) }} />}
       {selectedOrder && <WorkOrderDetailModal order={selectedOrder} onClose={() => setSelectedOrder(null)} onUpdated={async (updated) => { await loadWorkOrders(); setSelectedOrder(updated) }} />}
     </AppLayout>
   )
